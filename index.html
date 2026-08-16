@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trainingsübersicht</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+
+:root {
+  --bg: #14161A;
+  --bg-card: #1D2027;
+  --bg-card-alt: #242830;
+  --bg-input: #191C22;
+  --text: #F5F3EF;
+  --text-dim: #8B8D93;
+  --text-faint: #55585F;
+  --accent-effort: #FF6B35;
+  --accent-recovery: #4ECDC4;
+  --border: #2C2F38;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+.wrap { max-width: 780px; margin: 0 auto; padding: 28px 20px 80px; }
+
+header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; margin-bottom: 22px; flex-wrap: wrap;
+}
+.brand { font-family: 'Archivo Black', sans-serif; font-size: 26px; letter-spacing: -0.5px; line-height: 1.05; }
+.brand span { color: var(--accent-effort); }
+.brand-sub { color: var(--text-dim); font-size: 13px; margin-top: 4px; }
+
+.profile-box { display: flex; gap: 8px; align-items: center; }
+.profile-box input {
+  background: var(--bg-input); border: 1px solid var(--border); color: var(--text);
+  padding: 9px 12px; border-radius: 8px; font-family: 'Inter', sans-serif; font-size: 13px; width: 150px;
+}
+.profile-box input:focus-visible { outline: 2px solid var(--accent-effort); outline-offset: 1px; }
+.profile-box button {
+  background: var(--accent-effort); color: #1A0F08; border: none; padding: 9px 14px;
+  border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer; font-family: 'Inter', sans-serif;
+}
+.profile-box button:hover { filter: brightness(1.08); }
+.profile-box button:disabled { opacity: 0.5; cursor: not-allowed; }
+.profile-active { font-size: 12px; color: var(--accent-recovery); margin-top: 6px; }
+
+.load-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 26px; }
+.load-bar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.load-bar-track {
+  width: 100%; height: 54px; background: var(--bg-card); border-radius: 6px;
+  display: flex; align-items: flex-end; overflow: hidden; border: 1px solid var(--border);
+}
+.load-bar-fill { width: 100%; background: linear-gradient(180deg, var(--accent-effort), var(--accent-recovery)); transition: height 0.4s ease; }
+.load-bar-label { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+.load-bar-label.today { color: var(--accent-effort); font-weight: 700; }
+
+.tabs { display: flex; gap: 4px; margin-bottom: 18px; overflow-x: auto; padding-bottom: 4px; }
+.tab {
+  flex: 1; text-align: center; padding: 10px 6px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  cursor: pointer; color: var(--text-dim); border: 1px solid transparent; white-space: nowrap; min-width: 44px;
+}
+.tab:hover { background: var(--bg-card); }
+.tab.active { background: var(--bg-card-alt); color: var(--text); border-color: var(--border); }
+.tab.is-today::after { content: ''; display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-effort); margin: 4px auto 0; }
+
+.day-title { font-family: 'Archivo Black', sans-serif; font-size: 18px; margin: 0 0 14px; }
+.exercise-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+
+.exercise-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; align-items: center; gap: 14px; }
+.exercise-card.done { opacity: 0.55; }
+.exercise-card.done .ex-name { text-decoration: line-through; }
+
+.check-btn {
+  width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--text-faint); background: transparent;
+  cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: transparent; font-size: 14px;
+}
+.check-btn.checked { background: var(--accent-recovery); border-color: var(--accent-recovery); color: #0B2622; }
+.check-btn:disabled { cursor: not-allowed; opacity: 0.4; }
+
+.ex-body { flex: 1; min-width: 0; }
+.ex-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ex-name { font-weight: 600; font-size: 15px; }
+.muscle-chip { font-size: 10.5px; padding: 2px 8px; border-radius: 20px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; color: #14161A; }
+.ex-meta { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--text-dim); margin-top: 4px; }
+
+.del-btn { background: transparent; border: none; color: var(--text-faint); cursor: pointer; font-size: 18px; padding: 4px 6px; flex-shrink: 0; }
+.del-btn:hover { color: var(--accent-effort); }
+
+.empty-state { border: 1px dashed var(--border); border-radius: var(--radius); padding: 28px 16px; text-align: center; color: var(--text-dim); font-size: 13.5px; margin-bottom: 20px; }
+
+.add-form { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.add-form-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-dim); margin-bottom: 12px; font-weight: 700; }
+.form-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.add-form input, .add-form select {
+  background: var(--bg-input); border: 1px solid var(--border); color: var(--text); padding: 9px 10px;
+  border-radius: 7px; font-family: 'Inter', sans-serif; font-size: 13px; width: 100%;
+}
+.add-form input::placeholder { color: var(--text-faint); }
+.add-form input:focus-visible, .add-form select:focus-visible { outline: 2px solid var(--accent-effort); outline-offset: 1px; }
+
+.submit-btn { background: var(--accent-effort); color: #1A0F08; border: none; padding: 10px 16px; border-radius: 7px; font-weight: 700; font-size: 13px; cursor: pointer; width: 100%; }
+.submit-btn:hover { filter: brightness(1.08); }
+.submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.status-msg { font-size: 12px; color: var(--text-faint); margin-top: 14px; text-align: center; }
+.config-warning {
+  background: var(--bg-card); border: 1px solid var(--accent-effort); border-radius: var(--radius);
+  padding: 16px; margin-bottom: 20px; font-size: 13px; line-height: 1.5;
+}
+.config-warning strong { color: var(--accent-effort); }
+
+@media (max-width: 520px) {
+  .form-grid { grid-template-columns: 1fr 1fr; }
+  .brand { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="brand">TRAINING<span>S</span>PLAN</div>
+      <div class="brand-sub">Deine Übungen im Blick — Tag für Tag</div>
+      <div class="profile-active" id="profileActive"></div>
+    </div>
+    <div class="profile-box">
+      <input id="profileInput" placeholder="Dein Name" maxlength="30">
+      <button id="loadProfileBtn">Laden</button>
+    </div>
+  </header>
+
+  <div id="configWarning" class="config-warning" style="display:none;">
+    <strong>Supabase noch nicht konfiguriert.</strong> Trage deine Projekt-URL und den anon-Key in
+    <code>config.js</code> ein (siehe README.md). Ohne das kann die App nichts speichern.
+  </div>
+
+  <div class="load-strip" id="loadStrip"></div>
+  <div class="tabs" id="tabs"></div>
+
+  <h2 class="day-title" id="dayTitle"></h2>
+  <div class="exercise-list" id="exerciseList"></div>
+
+  <div class="add-form">
+    <div class="add-form-title">Übung hinzufügen</div>
+    <div class="form-grid">
+      <input id="inName" placeholder="Übung, z. B. Kniebeuge">
+      <input id="inSets" placeholder="Sätze" inputmode="numeric">
+      <input id="inReps" placeholder="Wdh." inputmode="numeric">
+      <input id="inWeight" placeholder="Gewicht/Notiz">
+    </div>
+    <div class="form-row2">
+      <select id="inMuscle">
+        <option value="Beine">Beine</option>
+        <option value="Rücken">Rücken</option>
+        <option value="Brust">Brust</option>
+        <option value="Schultern">Schultern</option>
+        <option value="Arme">Arme</option>
+        <option value="Core">Core</option>
+        <option value="Cardio">Cardio</option>
+      </select>
+      <select id="inDay"></select>
+    </div>
+    <button class="submit-btn" id="addBtn">Zum Trainingsplan hinzufügen</button>
+  </div>
+
+  <div class="status-msg" id="statusMsg">Lade Profil …</div>
+
+</div>
+
+<script>
+const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
+const MUSCLE_COLORS = {
+  'Beine': '#FF6B35', 'Rücken': '#4ECDC4', 'Brust': '#F2C14E',
+  'Schultern': '#C77DFF', 'Arme': '#FF8FA3', 'Core': '#7BD389', 'Cardio': '#5DA9E9'
+};
+
+let currentProfile = null;
+let data = { exercises: [], completions: {} };
+let activeDay = DAYS[(new Date().getDay() + 6) % 7];
+let supabaseClient = null;
+
+// --- Supabase setup ---
+const cfg = window.APP_CONFIG || {};
+const configOk = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY
+  && !cfg.SUPABASE_URL.includes('DEIN-PROJEKT')
+  && !cfg.SUPABASE_ANON_KEY.includes('DEIN-ANON-KEY');
+
+if (configOk) {
+  supabaseClient = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+} else {
+  document.getElementById('configWarning').style.display = 'block';
+}
+
+const dayTitleEl = document.getElementById('dayTitle');
+const inDaySelect = document.getElementById('inDay');
+DAYS.forEach(d => {
+  const o = document.createElement('option');
+  o.value = d; o.textContent = fullDayName(d);
+  inDaySelect.appendChild(o);
+});
+inDaySelect.value = activeDay;
+
+function fullDayName(short) {
+  const map = { Mo:'Montag', Di:'Dienstag', Mi:'Mittwoch', Do:'Donnerstag', Fr:'Freitag', Sa:'Samstag', So:'Sonntag' };
+  return map[short];
+}
+function todayKey() { return new Date().toISOString().slice(0,10); }
+function setStatus(msg) { document.getElementById('statusMsg').textContent = msg; }
+
+async function saveData() {
+  if (!currentProfile || !supabaseClient) return;
+  try {
+    const { error } = await supabaseClient
+      .from('training_plans')
+      .upsert({ profile_name: currentProfile, data, updated_at: new Date().toISOString() });
+    if (error) { setStatus('Speichern fehlgeschlagen: ' + error.message); console.error(error); }
+    else setStatus('Gespeichert für "' + currentProfile + '".');
+  } catch (e) {
+    setStatus('Fehler beim Speichern.');
+    console.error(e);
+  }
+}
+
+async function loadProfile(name) {
+  if (!supabaseClient) { setStatus('Supabase ist nicht konfiguriert — siehe config.js / README.md.'); return; }
+  currentProfile = name;
+  document.getElementById('profileActive').textContent = 'Profil: ' + name + ' (online in Supabase gespeichert, teilbar über denselben Namen)';
+  setStatus('Lade Plan …');
+  document.getElementById('loadProfileBtn').disabled = true;
+  try {
+    const { data: row, error } = await supabaseClient
+      .from('training_plans')
+      .select('data')
+      .eq('profile_name', name)
+      .maybeSingle();
+    if (error) throw error;
+    data = row ? row.data : { exercises: [], completions: {} };
+    setStatus(row ? 'Plan geladen.' : 'Neues Profil — noch keine Übungen gespeichert.');
+  } catch (e) {
+    data = { exercises: [], completions: {} };
+    setStatus('Fehler beim Laden: ' + e.message);
+    console.error(e);
+  } finally {
+    document.getElementById('loadProfileBtn').disabled = false;
+  }
+  render();
+}
+
+function buildTabs() {
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = '';
+  const todayShort = DAYS[(new Date().getDay() + 6) % 7];
+  DAYS.forEach(d => {
+    const t = document.createElement('div');
+    t.className = 'tab' + (d === activeDay ? ' active' : '') + (d === todayShort ? ' is-today' : '');
+    t.textContent = d;
+    t.onclick = () => { activeDay = d; render(); };
+    tabs.appendChild(t);
+  });
+}
+
+function buildLoadStrip() {
+  const strip = document.getElementById('loadStrip');
+  strip.innerHTML = '';
+  const todayShort = DAYS[(new Date().getDay() + 6) % 7];
+  const maxCount = Math.max(1, ...DAYS.map(d => data.exercises.filter(e => e.day === d).length));
+  DAYS.forEach(d => {
+    const dayExercises = data.exercises.filter(e => e.day === d);
+    const count = dayExercises.length;
+    const heightPct = count === 0 ? 4 : Math.max(10, (count / maxCount) * 100);
+    const col = document.createElement('div');
+    col.className = 'load-bar-col';
+    const track = document.createElement('div');
+    track.className = 'load-bar-track';
+    const fill = document.createElement('div');
+    fill.className = 'load-bar-fill';
+    fill.style.height = heightPct + '%';
+    track.appendChild(fill);
+    const label = document.createElement('div');
+    label.className = 'load-bar-label' + (d === todayShort ? ' today' : '');
+    label.textContent = d + (count ? ' ' + count : '');
+    col.appendChild(track);
+    col.appendChild(label);
+    strip.appendChild(col);
+  });
+}
+
+function render() {
+  buildTabs();
+  buildLoadStrip();
+  dayTitleEl.textContent = fullDayName(activeDay);
+  const list = document.getElementById('exerciseList');
+  list.innerHTML = '';
+  const dayExercises = data.exercises.filter(e => e.day === activeDay);
+  const tKey = todayKey();
+  const todayShort = DAYS[(new Date().getDay() + 6) % 7];
+  const isTodayTab = activeDay === todayShort;
+
+  if (dayExercises.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'Noch keine Übungen für ' + fullDayName(activeDay) + '. Füge unten welche hinzu.';
+    list.appendChild(empty);
+    return;
+  }
+
+  dayExercises.forEach(ex => {
+    const done = isTodayTab && (data.completions[tKey] || []).includes(ex.id);
+    const card = document.createElement('div');
+    card.className = 'exercise-card' + (done ? ' done' : '');
+
+    const check = document.createElement('button');
+    check.className = 'check-btn' + (done ? ' checked' : '');
+    check.textContent = done ? '✓' : '';
+    check.title = isTodayTab ? 'Als erledigt markieren' : 'Nur am aktuellen Tag abhakbar';
+    check.disabled = !isTodayTab;
+    check.onclick = () => toggleDone(ex.id);
+    card.appendChild(check);
+
+    const body = document.createElement('div');
+    body.className = 'ex-body';
+    const top = document.createElement('div');
+    top.className = 'ex-top';
+    const name = document.createElement('span');
+    name.className = 'ex-name';
+    name.textContent = ex.name;
+    const chip = document.createElement('span');
+    chip.className = 'muscle-chip';
+    chip.style.background = MUSCLE_COLORS[ex.muscle] || '#8B8D93';
+    chip.textContent = ex.muscle;
+    top.appendChild(name);
+    top.appendChild(chip);
+    body.appendChild(top);
+
+    const meta = document.createElement('div');
+    meta.className = 'ex-meta';
+    meta.textContent = (ex.sets || '?') + ' × ' + (ex.reps || '?') + (ex.weight ? '  ·  ' + ex.weight : '');
+    body.appendChild(meta);
+
+    card.appendChild(body);
+
+    const del = document.createElement('button');
+    del.className = 'del-btn';
+    del.textContent = '✕';
+    del.title = 'Übung löschen';
+    del.onclick = () => deleteExercise(ex.id);
+    card.appendChild(del);
+
+    list.appendChild(card);
+  });
+}
+
+function toggleDone(id) {
+  const tKey = todayKey();
+  if (!data.completions[tKey]) data.completions[tKey] = [];
+  const idx = data.completions[tKey].indexOf(id);
+  if (idx >= 0) data.completions[tKey].splice(idx, 1);
+  else data.completions[tKey].push(id);
+  render();
+  saveData();
+}
+
+function deleteExercise(id) {
+  data.exercises = data.exercises.filter(e => e.id !== id);
+  render();
+  saveData();
+}
+
+document.getElementById('addBtn').onclick = () => {
+  const name = document.getElementById('inName').value.trim();
+  if (!name) { setStatus('Bitte einen Übungsnamen eingeben.'); return; }
+  if (!currentProfile) { setStatus('Bitte zuerst oben ein Profil laden.'); return; }
+  const ex = {
+    id: 'ex_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+    name,
+    sets: document.getElementById('inSets').value.trim(),
+    reps: document.getElementById('inReps').value.trim(),
+    weight: document.getElementById('inWeight').value.trim(),
+    muscle: document.getElementById('inMuscle').value,
+    day: inDaySelect.value
+  };
+  data.exercises.push(ex);
+  activeDay = ex.day;
+  document.getElementById('inName').value = '';
+  document.getElementById('inSets').value = '';
+  document.getElementById('inReps').value = '';
+  document.getElementById('inWeight').value = '';
+  render();
+  saveData();
+};
+
+document.getElementById('loadProfileBtn').onclick = () => {
+  const name = document.getElementById('profileInput').value.trim();
+  if (!name) { setStatus('Bitte einen Namen eingeben.'); return; }
+  loadProfile(name);
+};
+document.getElementById('profileInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('loadProfileBtn').click();
+});
+
+render();
+setStatus(configOk ? 'Gib oben deinen Namen ein und klicke "Laden".' : 'Bitte zuerst config.js einrichten (siehe README.md).');
+</script>
+</body>
+</html>
